@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#eaf7ff">
+<title>🐻‍❄️🫧存钱罐</title>
+<style>
+:root{--blue:#dff2ff;--ink:#29465b;--muted:#71899a;--line:#e3edf4;--white:#fff;--accent:#6aaed2}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(160deg,#eef9ff,#f9fcff 55%,#e8f5ff);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans SC",sans-serif;color:var(--ink);padding:18px 13px 36px}
+main{max-width:560px;margin:auto}.hero{text-align:center;padding:20px 12px 16px}.hero .emoji{font-size:42px}.hero h1{font-size:25px;margin:5px 0}.hero p{margin:5px;color:var(--muted);font-size:13px}
+.panel{background:#ffffffeb;border:1px solid var(--line);border-radius:20px;padding:15px;margin:12px 0;box-shadow:0 5px 18px #8bb7d014}
+.controls{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap}.controls select{flex:1;min-width:110px}
+select,input,button{font:inherit;border:1px solid var(--line);border-radius:11px;padding:10px;background:white;color:var(--ink)}button{cursor:pointer;background:#eaf6ff;border-color:#d5eafa;font-weight:600}button.secondary{background:white}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.stat{background:#f1f9ff;border-radius:14px;padding:12px}.stat small{display:block;color:var(--muted);font-size:12px}.stat strong{font-size:22px;display:block;margin-top:4px;font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;margin-top:8px}th,td{padding:9px 5px;border-bottom:1px solid var(--line);text-align:center;font-size:14px}th{font-size:12px;color:var(--muted);font-weight:600}td:first-child,th:first-child{text-align:left;width:22%}td:last-child,th:last-child{text-align:right}td input{width:76px;text-align:center;padding:7px 4px;font-variant-numeric:tabular-nums}
+.month-total{display:flex;justify-content:space-between;align-items:center;padding-top:13px;font-weight:700}.month-total strong{font-size:22px;color:#397fa8}
+.actions{display:flex;gap:8px;flex-wrap:wrap}.actions button{flex:1}.hint{font-size:12px;color:var(--muted);line-height:1.6;margin:10px 2px 0}.toast{min-height:18px;color:#4385a8;font-size:12px;margin-top:8px}
+@media(max-width:360px){body{padding:10px 7px}.panel{padding:11px}td,th{padding:8px 2px}td input{width:65px}}
+</style>
+</head>
+<body>
+<main>
+ <header class="hero"><div class="emoji">🐻‍❄️🫧</div><h1>🐻‍❄️🫧存钱罐</h1><p>每收到 1 条 Bubble，就存入 ¥100</p></header>
+ <section class="panel">
+  <div class="controls">
+   <select id="year" aria-label="年份"></select>
+   <select id="month" aria-label="月份"></select>
+  </div>
+  <div class="stats">
+   <div class="stat"><small>本月 Bubble 条数</small><strong id="monthCount">0 条</strong></div>
+   <div class="stat"><small>本月应存金额</small><strong id="monthAmount">¥0</strong></div>
+   <div class="stat" style="grid-column:1/-1"><small>今年累计存款</small><strong id="yearAmount">¥0</strong></div>
+  </div>
+ </section>
+ <section class="panel">
+  <div class="controls"><strong id="tableTitle">每日记录</strong><span style="font-size:12px;color:#71899a">输入条数即可自动保存</span></div>
+  <table><thead><tr><th>日期</th><th>Bubble 条数</th><th>应存金额</th></tr></thead><tbody id="days"></tbody></table>
+  <div class="month-total"><span>本月合计</span><strong id="bottomTotal">¥0</strong></div>
+  <div class="toast" id="status" aria-live="polite"></div>
+ </section>
+ <section class="panel">
+  <strong>数据备份</strong>
+  <p class="hint">记录会自动保存在这台设备的浏览器中。为了避免更换手机或清理浏览器数据时丢失，请定期导出备份。</p>
+  <div class="actions" style="margin-top:12px">
+   <button id="export">导出备份</button>
+   <button class="secondary" id="importBtn">恢复备份</button>
+   <input id="importFile" type="file" accept="application/json,.json" hidden>
+  </div>
+  <p class="hint">提示：如果要像 App 一样固定在 iPhone 主画面，需要先把这个网页放到可公开访问的 HTTPS 网站，再用 Safari 的「分享 → 加入主画面」。单独下载 HTML 文件并不等于完成发布。</p>
+ </section>
+</main>
+<script>
+(()=>{
+const KEY='polar-bubble-savings-v1';
+let data={};
+try{data=JSON.parse(localStorage.getItem(KEY)||'{}');if(!data||typeof data!=='object'||Array.isArray(data))data={}}catch(e){data={}}
+if(Object.keys(data).length===0)data={'2027-01-01':3};
+const $=id=>document.getElementById(id), year=$('year'),month=$('month');
+const now=new Date(), currentYear=now.getFullYear(), currentMonth=now.getMonth()+1;
+for(let y=currentYear-2;y<=currentYear+5;y++){let o=document.createElement('option');o.value=y;o.textContent=y+'年';year.append(o)}
+year.value=currentYear;
+for(let m=1;m<=12;m++){let o=document.createElement('option');o.value=m;o.textContent=m+'月';month.append(o)}
+month.value=currentMonth;
+const key=(y,m,d)=>`${y}-${String(m).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+const money=n=>'¥'+Math.round(n).toLocaleString('ja-JP');
+function save(){localStorage.setItem(KEY,JSON.stringify(data))}
+function monthDays(y,m){return new Date(y,m,0).getDate()}
+function val(y,m,d){return Math.max(0,Math.floor(Number(data[key(y,m,d)])||0))}
+function render(){
+ const y=Number(year.value),m=Number(month.value),n=monthDays(y,m),body=$('days');
+ body.innerHTML='';
+ let count=0;
+ for(let d=1;d<=n;d++){
+  const c=val(y,m,d);count+=c;
+  const tr=document.createElement('tr');
+  const td1=document.createElement('td');td1.textContent=d+'日';
+  const td2=document.createElement('td');const input=document.createElement('input');input.type='number';input.min='0';input.step='1';input.inputMode='numeric';input.placeholder='0';input.value=c?String(c):'';
+  input.setAttribute('aria-label',m+'月'+d+'日 Bubble 条数');
+  input.addEventListener('change',()=>{const v=Math.max(0,Math.floor(Number(input.value)||0));if(v)data[key(y,m,d)]=v;else delete data[key(y,m,d)];save();render();$('status').textContent='已自动保存';});
+  td2.append(input);
+  const td3=document.createElement('td');td3.textContent=c?money(c*100):'—';
+  tr.append(td1,td2,td3);body.append(tr);
+ }
+ let yearCount=0;
+ for(let mm=1;mm<=12;mm++)for(let d=1;d<=monthDays(y,mm);d++)yearCount+=val(y,mm,d);
+ $('monthCount').textContent=count+' 条';$('monthAmount').textContent=money(count*100);
+ $('yearAmount').textContent=money(yearCount*100);$('bottomTotal').textContent=money(count*100);
+ $('tableTitle').textContent=y+'年'+m+'月 · 每日记录';
+}
+year.addEventListener('change',render);month.addEventListener('change',render);
+$('export').addEventListener('click',()=>{
+ const blob=new Blob([JSON.stringify({app:'🐻‍❄️🫧存钱罐',version:1,records:data},null,2)],{type:'application/json'});
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='🐻‍❄️🫧存钱罐-备份.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+});
+$('importBtn').addEventListener('click',()=>$('importFile').click());
+$('importFile').addEventListener('change',async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{const obj=JSON.parse(await file.text());const rec=obj.records;if(!rec||typeof rec!=='object'||Array.isArray(rec))throw Error('bad');if(confirm('恢复备份会覆盖当前记录，确定继续吗？')){data=rec;save();render();$('status').textContent='备份恢复成功';}}
+ catch(err){alert('文件无法读取，请选择之前导出的 JSON 备份。')}
+ e.target.value='';
+});
+render();
+})();
+</script>
+</body></html>
